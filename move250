@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Heartland 250 Community Wellness Tracker</title>
+  <style>
+    body {
+      background: linear-gradient(135deg, #1a237e 40%, #bb1333 100%);
+      color: #fff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      text-align: center;
+      padding: 2em;
+      margin: 0;
+    }
+    .birthday-banner {
+      font-size: 2.2em;
+      margin-bottom: 0.5em;
+      letter-spacing: 2px;
+      font-weight: bold;
+      background: #f9f9f9;
+      color: #bb1333;
+      padding: 0.3em 0;
+      border-radius: 10px;
+      box-shadow: 1px 1px 5px rgba(0,0,0,0.12);
+    }
+    .goal-counter {
+      margin: 1.5em 0;
+      font-size: 2.7em;
+      font-weight: bold;
+      color: #ffeb3b;
+      background: rgba(0,0,0,0.14);
+      border-radius: 8px;
+      display: inline-block;
+      padding: 0.4em 1em;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+    }
+    .goal-progress {
+      margin: 0.6em 0 1.2em 0;
+      height: 28px;
+      width: 80%;
+      background: ##c0c0c0;
+      border-radius: 20px;
+      overflow: hidden;
+      margin-left: auto;
+      margin-right: auto;
+      box-shadow: 1px 1px 8px #0002;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg,#4caf50 0,#2196f3 100%);
+      width: 0%;
+      transition: width 1s;
+    }
+    form {
+      margin: 2em auto 0;
+      display: inline-block;
+      background: #fff3e0;
+      border-radius: 10px;
+      padding: 1.5em;
+      color: #222;
+      box-shadow: 2px 2px 14px #0002;
+    }
+    input, select {
+      padding: 0.5em;
+      margin-top: 0.4em;
+      margin-bottom: 1em;
+      width: 90%;
+      font-size: 1.1em;
+      border-radius: 6px;
+      border: 1px solid #bbb;
+      background: #f7fafc;
+    }
+    button {
+      background: #003366;
+      color: #fff;
+      border: none;
+      font-size: 1.15em;
+      padding: 0.6em 2em;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: #00194a;
+    }
+    .your-last {
+      margin-top: 1.8em;
+      font-size: 1em;
+      color: #f9fbe7;
+      background: rgba(0,0,0,0.20);
+      border-radius: 8px;
+      padding: 1em;
+      display: inline-block;
+    }
+    .mile-count {
+      color: #bbdefb;
+      font-size: 1.1em;
+      margin-top: 0.2em;
+    }
+    @media (max-width: 600px){
+      .goal-counter {
+        font-size: 2em;
+      }
+      form {
+        width: 95vw;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="birthday-banner">
+    Heartland 250 Wellness Challenge 🇺🇸<br>
+    Celebrating 250 Years of the United States!
+  </div>
+  <div class="goal-counter">
+    <span id="totalMinutes">0</span> / 2,500,000 minutes
+  </div>
+  <div class="goal-progress">
+    <div id="progressBar" class="progress-bar"></div>
+  </div>
+  <div class="mile-count" id="mileCount">
+    ~<span id="totalMiles">0</span> miles tracked!
+  </div>
+  
+  <form id="activityForm" autocomplete="off">
+    <h3>Submit Your Activity</h3>
+    <label>
+      Minutes of Activity:
+      <input type="number" min="1" max="300" required id="minutesInput" placeholder="e.g. 30">
+    </label>
+    <br>
+    <label>
+      Activity Type:
+      <select id="activityType">
+        <option value="walking">Walking</option>
+        <option value="running">Running</option>
+        <option value="cycling">Cycling</option>
+        <option value="swimming">Swimming</option>
+        <option value="yoga">Yoga</option>
+        <option value="strength">Strength Training</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <br>
+    <button type="submit">Add My Minutes</button>
+  </form>
+  <div class="your-last" id="yourLast" style="display:none;"></div>
+
+  <script>
+    // --- In-memory global tally for demo. Replace with server-side for real use! ---
+    const communityTotalKey = 'heartland250_communityTotal'; // local fallback for demo
+    const personalLastKey = 'heartland250_lastEntry';
+
+    // Avg conversion: 15 min walking = 1 mile; running 10 min = 1 mile; cycling 5 min = 1 mile, swimming 30 min = 1 mile, yoga/strength/other: estimate 20 min = 1 mile
+    const mileConversions = {
+      walking: 15, running: 10, cycling: 5, swimming: 30, yoga: 20, strength: 20, other: 20
+    };
+
+    // Demo: load from localStorage to persist across page loads
+    function getTotalMinutes() {
+      return parseInt(localStorage.getItem(communityTotalKey) || "0", 10);
+    }
+    function setTotalMinutes(val) {
+      localStorage.setItem(communityTotalKey, val);
+    }
+
+    function getMiles(total, lastActivity) {
+      // For estimating, uses last entered activity, defaults to walking
+      let sumMiles = 0;
+      let last = JSON.parse(localStorage.getItem(personalLastKey) || "{}");
+      let breakdown = last.breakdown || {};
+      if(Object.keys(breakdown).length) {
+        // sum up each type
+        for (const [type, min] of Object.entries(breakdown)) {
+          let conv = mileConversions[type] || 15;
+          sumMiles += min / conv;
+        }
+      } else {
+        let conv = mileConversions[lastActivity || "walking"] || 15;
+        sumMiles = total / conv;
+      }
+      return sumMiles;
+    }
+
+    function animateCounter(el, to, duration=1000) {
+      let from = parseInt(el.textContent.replace(/,/g,''), 10) || 0;
+      let start = null;
+      function step(ts){
+        if (!start) start = ts;
+        let elapsed = ts - start;
+        let progress = Math.min(elapsed / duration, 1);
+        let current = Math.floor(from + (to - from) * progress);
+        el.textContent = current.toLocaleString();
+        if(progress < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function updateUI() {
+      const total = getTotalMinutes();
+      animateCounter(document.getElementById('totalMinutes'), total, 700);
+      // Progress %
+      let pct = Math.min(total / 2500000, 1) * 100;
+      document.getElementById('progressBar').style.width = pct.toFixed(2) + "%";
+      // Estimate miles (rough, based on proportion of activity types or fallback to walking)
+      let last = JSON.parse(localStorage.getItem(personalLastKey)||"{}");
+      let miles = getMiles(total, last.type || "walking");
+      document.getElementById('totalMiles').textContent = Math.round(miles).toLocaleString();
+      // Show personal last submission
+      let yourLast = document.getElementById('yourLast');
+      if (last && last.minutes) {
+        yourLast.style.display = '';
+        yourLast.innerHTML = `<b>Your last entry:</b><br>
+          <span style="color:#ffe082">${last.minutes}</span> min <b>${last.type}</b> at ${new Date(last.ts||Date.now()).toLocaleString()}`;
+      } else {
+        yourLast.style.display = 'none';
+      }
+    }
+
+    document.getElementById('activityForm').addEventListener('submit', function(e){
+      e.preventDefault();
+      let mins = parseInt(document.getElementById('minutesInput').value, 10);
+      let typ = document.getElementById('activityType').value;
+      if(!(mins > 0 && mins < 10000)) return;
+
+      // Store in localstorage for demo. Replace with actual server call for real tracker!
+      let current = getTotalMinutes();
+      let newTotal = current + mins;
+      setTotalMinutes(newTotal);
+
+      // Track breakdown for mileage estimate
+      let last = JSON.parse(localStorage.getItem(personalLastKey)||"{}");
+      last.breakdown = last.breakdown || {};
+      last.breakdown[typ] = (last.breakdown[typ]||0) + mins;
+      last.minutes = mins;
+      last.type = typ;
+      last.ts = Date.now();
+      localStorage.setItem(personalLastKey, JSON.stringify(last));
+      updateUI();
+      document.getElementById('activityForm').reset();
+    });
+
+    // Initial load
+    updateUI();
+  </script>
+</body>
+</html>
